@@ -89,7 +89,7 @@ def test_write_tools_need_approval(make_case):
     git(ctx.repo_root, "checkout", "-q", "main")  # approving from another branch must still patch the PR commit
     out = apply_local(ctx.repo_root, action)
     assert git(ctx.repo_root, "rev-parse", "--abbrev-ref", "HEAD").strip() == "main"
-    assert out["branch"] == f"prcopilot/action-{action['id']}"
+    assert out["branch"] == f"prcopilot/fix-{action['token']}"
     patched = git(ctx.repo_root, "show", f"{out['branch']}:shopapp/db.py")
     assert "username = ?" in patched
 

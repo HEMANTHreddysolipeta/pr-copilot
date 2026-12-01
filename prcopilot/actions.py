@@ -9,7 +9,7 @@ from .gitutil import git
 def apply_local(repo_root: Path, action: dict) -> dict:
     """Apply an approved action to a local checkout on a new branch `prcopilot/action-<id>`."""
     tool, args, aid = action["tool"], action["args"], action["id"]
-    branch = f"prcopilot/action-{aid}"
+    branch = f"prcopilot/fix-{action.get('token') or aid}"
     current = git(repo_root, "rev-parse", "--abbrev-ref", "HEAD").strip()
     dirty = git(repo_root, "status", "--porcelain").strip()
     if dirty:
@@ -44,7 +44,7 @@ def apply_github(gh, pr_number: int, action: dict) -> dict:
     head_ref, head_sha = pr["head"]["ref"], pr["head"]["sha"]
     if pr["head"]["repo"]["full_name"] != gh.repo:
         raise RuntimeError("PR comes from a fork; push access to the fork is not available")
-    branch = f"prcopilot/action-{aid}"
+    branch = f"prcopilot/fix-{action.get('token') or aid}"
     gh.create_branch(branch, head_sha)
     if tool == "propose_patch":
         text, sha = gh.get_file(args["path"], head_sha)
