@@ -168,7 +168,8 @@ def _retry_after(err: openai.APIStatusError) -> float:
 class LLMClient:
     """Chat client that walks a chain of free-tier candidates."""
 
-    def __init__(self, providers: list[str] | None = None, *, max_wait_s: float = 30.0, timeout_s: float = 120.0):
+    def __init__(self, providers: list[str] | None = None, *, max_wait_s: float = 30.0, timeout_s: float = 120.0,
+                 patience_s: float = 180.0):
         catalog = _catalog()
         names = providers or [p.strip() for p in os.environ.get("PRC_PROVIDERS", "groq,cerebras,gemini,ollama").split(",")]
         self.candidates: list[Candidate] = []
@@ -179,6 +180,7 @@ class LLMClient:
                 if cand.api_key() and (not only or cand.model in only):
                     self.candidates.append(cand)
         self.max_wait_s = max_wait_s
+        self.patience_s = patience_s
         self.timeout_s = timeout_s
         self.usage = UsageTracker()
         self._clients: dict[str, OpenAI] = {}
@@ -221,15 +223,19 @@ class LLMClient:
     def _try_candidate(self, cand: Candidate, messages, tools, json_mode, max_tokens, temperature,
                        errors: list[str]) -> LLMResponse | None:
         bad_tool_calls = 0
-        for _ in range(6):
+        waited = 0.0
+        for _ in range(40):
             try:
                 return self._call(cand, messages, tools, json_mode, max_tokens, temperature)
             except openai.RateLimitError as e:
                 wait = _retry_after(e) or 5.0
                 errors.append(f"{cand.label} rate-limited (retry-after {wait:.0f}s)")
                 # Per-minute limits clear quickly: pace ourselves instead of failing over.
-                if wait <= self.max_wait_s:
+                # Several agents (or several PR jobs) can share one free key, so keep pacing for up to
+                # `patience_s` in total before giving up on this model.
+                if wait <= self.max_wait_s and waited + wait <= self.patience_s:
                     time.sleep(wait + 0.5)
+                    waited += wait + 0.5
                     continue
                 # Daily limit or long wait: park this model and move on.
                 self._cooldown[cand.label] = time.time() + wait

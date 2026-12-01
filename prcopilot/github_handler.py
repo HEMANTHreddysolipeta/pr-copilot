@@ -15,7 +15,7 @@ from .actions import apply_github
 from .chat import ChatSession
 from .config import Settings
 from .github_client import GitHubClient
-from .llm import LLMClient
+from .llm import LLMClient, LLMError
 from .review import Reviewer, inline_comments, render_markdown
 from .safety import Sandbox
 from .store import Store
@@ -80,7 +80,13 @@ class GitHubHandler:
         base, head = prepare_checkout(self.repo_root, pr) if checkout else (pr["base"]["sha"], pr["head"]["sha"])
         ctx = self._ctx(pr, base, head)
         reviewer = Reviewer(self.llm, ctx, mode="full", parallel=self.s.parallel, use_prompt_guard=self.s.prompt_guard)
-        result = reviewer.review(pr.get("title", ""), pr.get("body") or "")
+        try:
+            result = reviewer.review(pr.get("title", ""), pr.get("body") or "")
+        except LLMError as e:
+            self.gh.post_comment(pr["number"], f"{REPLY_MARK}\n⚠️ PR Copilot could not finish this review: the free LLM tier is "
+                                               f"rate-limited right now. Comment `{self.s.bot_handle} review` to retry later.\n\n"
+                                               f"<sub>{str(e)[:300]}</sub>")
+            return {"error": str(e)}
         files = gitutil.diff_files(self.repo_root, base, head)
         body = REVIEW_MARK + "\n" + render_markdown(result, self.s.bot_handle)
         self.gh.post_review(pr["number"], pr["head"]["sha"], body, inline_comments(result, files))

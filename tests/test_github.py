@@ -86,3 +86,24 @@ def test_dashboard_api(tmp_path, monkeypatch):
     r = c.post("/api/feedback", json={"repo": "shop", "key": "k1", "vote": -1, "note": "print() is fine in scripts/"})
     assert r.json()["rules"] == ["print() is fine in scripts/"]
     assert c.post("/webhook", content=b"{}", headers={"X-Hub-Signature-256": "sha256=bad"}).status_code == 401
+
+
+def test_review_failure_posts_comment(tmp_path, monkeypatch):
+    from prcopilot import github_handler
+    from prcopilot.llm import LLMError
+
+    gh = FakeGH()
+    h = _handler(tmp_path, gh)
+
+    class Boom:
+        def __init__(self, *a, **k):
+            pass
+
+        def review(self, *a, **k):
+            raise LLMError("rate limited")
+
+    monkeypatch.setattr(github_handler, "Reviewer", Boom)
+    pr = {"number": 7, "base": {"sha": "a"}, "head": {"sha": "b"}, "title": "t", "body": ""}
+    out = h.review_pr(pr, checkout=False)
+    assert out == {"error": "rate limited"}
+    assert "could not finish this review" in gh.posted[0]
