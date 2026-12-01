@@ -1,0 +1,8 @@
+# Image used when PRC_SANDBOX=docker. Untrusted PR code runs here with
+# --network none, 1 CPU, 1 GB RAM and a PID limit (see prcopilot/safety.py).
+#   docker build -f Dockerfile.sandbox -t prcopilot-sandbox:latest .
+FROM python:3.12-slim
+RUN pip install --no-cache-dir pytest==8.3.3 \
+ && useradd --create-home runner
+USER runner
+WORKDIR /work

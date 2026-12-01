@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR Copilot</title>
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--ink:#16181d;--muted:#5d6470;--line:#e2e5ea;--accent:#4f46e5;--accent-ink:#fff;
+--ok:#15803d;--warn:#b45309;--bad:#b91c1c;--code:#f1f3f6;--tool:#eef2ff}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1115;--panel:#171a21;--ink:#e7e9ee;--muted:#9aa1ad;--line:#2a2f3a;
+--accent:#818cf8;--accent-ink:#0f1115;--ok:#4ade80;--warn:#fbbf24;--bad:#f87171;--code:#1f232c;--tool:#1e2238}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{display:flex;gap:16px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+header h1{font-size:16px;margin:0}header .meta{color:var(--muted);font-size:12px}
+nav{display:flex;gap:4px;margin-left:auto}nav button{background:none;border:1px solid transparent;color:var(--muted);padding:6px 12px;border-radius:8px;cursor:pointer;font:inherit}
+nav button.on{color:var(--ink);border-color:var(--line);background:var(--bg)}
+main{max-width:1000px;margin:0 auto;padding:20px 16px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input,select,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+textarea{width:100%;resize:vertical;min-height:44px}
+button.primary{background:var(--accent);color:var(--accent-ink);border:0;border-radius:8px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer}
+button.ghost{background:none;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:6px 10px;cursor:pointer;font:inherit}
+button:disabled{opacity:.5;cursor:wait}
+#log{display:flex;flex-direction:column;gap:10px;min-height:300px;max-height:62vh;overflow-y:auto;padding-bottom:8px}
+.msg{padding:10px 12px;border-radius:10px;max-width:92%;white-space:pre-wrap;word-wrap:break-word}
+.user{align-self:flex-end;background:var(--accent);color:var(--accent-ink)}
+.bot{align-self:flex-start;background:var(--bg);border:1px solid var(--line)}
+.tool{align-self:flex-start;background:var(--tool);border-radius:8px;padding:6px 10px;font-size:12.5px;max-width:92%}
+.tool summary{cursor:pointer}.tool pre{max-height:220px;overflow:auto;margin:6px 0 0;background:var(--code);padding:8px;border-radius:6px;font-size:12px;white-space:pre-wrap}
+.approval{border:1px solid var(--warn);color:var(--warn)}
+code,pre{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.stage{color:var(--muted);font-size:12.5px;padding:2px 0}
+.finding{border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:10px}
+.sev{font-weight:700;text-transform:uppercase;font-size:11px;padding:2px 6px;border-radius:5px;border:1px solid currentColor}
+.critical,.high{color:var(--bad)}.medium{color:var(--warn)}.low{color:var(--muted)}
+.score{font-size:28px;font-weight:700}.muted{color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid var(--line);vertical-align:top}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:12px 0}
+.kpi{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px}.kpi b{display:block;font-size:20px}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>🤖 PR Copilot</h1>
+  <span class="meta" id="status">connecting…</span>
+  <nav>
+    <button class="on" data-tab="chat">Chat</button>
+    <button data-tab="review">Review</button>
+    <button data-tab="actions">Approvals</button>
+    <button data-tab="history">History</button>
+  </nav>
+</header>
+<main>
+  <div class="row" style="margin-bottom:12px">
+    <label class="muted">Base <input id="base" value="main" size="10"></label>
+    <label class="muted">Head <input id="head" value="HEAD" size="10"></label>
+  </div>
+
+  <section id="tab-chat" class="panel">
+    <div id="log"><div class="msg bot">Ask me about this repo or the change on this branch, for example "What could break if this merges?", "Run the tests", or "Write a regression test for the bug you found".</div></div>
+    <form id="chatform" class="row" style="margin-top:10px;flex-wrap:nowrap">
+      <textarea id="q" placeholder="Ask PR Copilot…" rows="1"></textarea>
+      <button class="primary" id="send">Send</button>
+    </form>
+  </section>
+
+  <section id="tab-review" class="panel hidden">
+    <div class="row">
+      <select id="mode"><option value="full">full (triage → specialists → verifier)</option><option value="agent">agent (no verifier)</option><option value="baseline">baseline (single call)</option></select>
+      <button class="primary" id="runreview">Run review</button>
+    </div>
+    <div id="stages" style="margin-top:12px"></div>
+    <div id="reviewout"></div>
+  </section>
+
+  <section id="tab-actions" class="panel hidden"><div id="actions"></div></section>
+  <section id="tab-history" class="panel hidden"><div id="history"></div></section>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]));
+let repoName = "";
+
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll("main section").forEach(s => s.classList.toggle("hidden", s.id !== "tab-" + b.dataset.tab));
+  if (b.dataset.tab === "actions") loadActions();
+  if (b.dataset.tab === "history") loadHistory();
+});
+
+fetch("/api/status").then(r => r.json()).then(s => {
+  repoName = s.repo.split(/[\\/]/).pop();
+  $("#status").textContent = `${repoName} @ ${s.branch} · models: ${s.models.join(" → ") || "none configured"} · sandbox: ${s.sandbox}`;
+}).catch(() => $("#status").textContent = "server unreachable");
+
+async function stream(url, body, onEvent) {
+  const res = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  if (!res.ok) { onEvent({type: "error", message: await res.text()}); return; }
+  const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = "";
+  while (true) {
+    const {value, done} = await reader.read(); if (done) break;
+    buf += dec.decode(value, {stream: true});
+    let i; while ((i = buf.indexOf("\n\n")) >= 0) {
+      const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
+      const line = chunk.split("\n").find(l => l.startsWith("data: "));
+      if (line && !chunk.startsWith("event: end")) onEvent(JSON.parse(line.slice(6)));
+    }
+  }
+}
+
+const ICON = {read_file:"📄",grep_code:"🔎",search_code:"🧭",find_references:"🔗",get_diff:"🧾",list_files:"📁",git_history:"🕰️",git_blame:"👤",
+  run_tests:"🧪",run_linter:"🧹",security_scan:"🛡️",dependency_audit:"📦",propose_patch:"🩹",write_test:"✍️",remember_rule:"🧠",get_pr_discussion:"💬",get_ci_logs:"⚙️"};
+
+function addMsg(cls, html) { const d = document.createElement("div"); d.className = "msg " + cls; d.innerHTML = html; $("#log").append(d); $("#log").scrollTop = 1e9; return d; }
+function toolCard(ev) {
+  const d = document.createElement("details"); d.className = "tool"; d.id = "t-" + ev.id;
+  d.innerHTML = `<summary>${ICON[ev.tool] || "🔧"} <b>${esc(ev.tool)}</b> <code>${esc(JSON.stringify(ev.arguments)).slice(0, 140)}</code> <span class="muted">running…</span></summary>`;
+  $("#log").append(d); $("#log").scrollTop = 1e9;
+}
+
+$("#q").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#chatform").requestSubmit(); } });
+$("#chatform").onsubmit = async e => {
+  e.preventDefault(); const q = $("#q").value.trim(); if (!q) return;
+  $("#q").value = ""; $("#send").disabled = true; addMsg("user", esc(q));
+  await stream("/api/chat", {message: q, base: $("#base").value, head: $("#head").value}, ev => {
+    if (ev.type === "tool_call") toolCard(ev);
+    else if (ev.type === "tool_result") {
+      const d = document.getElementById("t-" + ev.id);
+      if (d) { d.querySelector(".muted").textContent = ev.ok ? "✓" : "✗ error"; d.insertAdjacentHTML("beforeend", `<pre>${esc(ev.output)}</pre>`); }
+    }
+    else if (ev.type === "approval_required") addMsg("bot approval", `⏸️ <b>Approval needed</b>: ${esc(ev.tool)} (action <code>${esc(ev.token)}</code>) ${esc(ev.reason)}. See the Approvals tab.`);
+    else if (ev.type === "final") addMsg("bot", esc(ev.content));
+    else if (ev.type === "done") addMsg("bot", `<span class="muted">${ev.steps} steps · ${ev.usage.total_tokens} tokens · ${Object.keys(ev.usage.by_model).join(", ")}</span>`);
+    else if (ev.type === "error") addMsg("bot", `<span class="critical">${esc(ev.message)}</span>`);
+  });
+  $("#send").disabled = false;
+};
+
+$("#runreview").onclick = async () => {
+  $("#runreview").disabled = true; $("#stages").innerHTML = ""; $("#reviewout").innerHTML = "";
+  const stage = t => $("#stages").insertAdjacentHTML("beforeend", `<div class="stage">${t}</div>`);
+  await stream("/api/review", {mode: $("#mode").value, base: $("#base").value, head: $("#head").value}, ev => {
+    if (ev.type === "stage") stage(`▸ <b>${esc(ev.stage)}</b> ${esc(JSON.stringify(Object.fromEntries(Object.entries(ev).filter(([k]) => !["agent","type","stage","ts"].includes(k)))))}`);
+    else if (ev.type === "tool_call") stage(`&nbsp;&nbsp;${ICON[ev.tool] || "🔧"} <i>${esc(ev.agent)}</i> → ${esc(ev.tool)} <code>${esc(JSON.stringify(ev.arguments)).slice(0, 100)}</code>`);
+    else if (ev.type === "result") renderResult(ev.result);
+    else if (ev.type === "error") stage(`<span class="critical">${esc(ev.message)}</span>`);
+  });
+  $("#runreview").disabled = false;
+};
+
+function renderResult(r) {
+  const m = r.metrics;
+  let h = `<div class="kpis">
+    <div class="kpi"><span class="muted">Risk score</span><b>${r.risk_score}/100</b></div>
+    <div class="kpi"><span class="muted">Findings</span><b>${r.findings.length}</b></div>
+    <div class="kpi"><span class="muted">Rejected by verifier</span><b>${m.rejected_by_verifier ?? 0}</b></div>
+    <div class="kpi"><span class="muted">Tokens</span><b>${m.total_tokens}</b></div>
+    <div class="kpi"><span class="muted">Time</span><b>${m.elapsed_s}s</b></div></div>
+    <p>${esc(r.summary)}</p>`;
+  for (const f of r.findings) h += `<div class="finding"><span class="sev ${f.severity}">${f.severity}</span> <b>${esc(f.title)}</b>
+    <div class="muted"><code>${esc(f.file)}:${f.line}</code> · ${esc(f.category)} · ${esc(f.source)} · verified: ${esc(f.verified)}</div>
+    <p>${esc(f.explanation)}</p>${f.suggestion ? `<p><b>Fix:</b> ${esc(f.suggestion)}</p>` : ""}${f.verifier_note ? `<p class="muted">Verifier: ${esc(f.verifier_note)}</p>` : ""}
+    <div class="row"><button class="ghost" onclick="vote('${f.key}',1,this)">👍 helpful</button><button class="ghost" onclick="vote('${f.key}',-1,this)">👎 not useful</button></div></div>`;
+  if (r.rejected.length) h += `<details style="margin-top:12px"><summary class="muted">${r.rejected.length} candidate(s) rejected by the verifier</summary>` +
+    r.rejected.map(f => `<div class="finding"><b>${esc(f.title)}</b> <code>${esc(f.file)}:${f.line}</code><p class="muted">${esc(f.verifier_note)}</p></div>`).join("") + `</details>`;
+  $("#reviewout").innerHTML = h;
+}
+
+async function vote(key, v, btn) {
+  const note = v < 0 ? (prompt("Optional: teach me a rule for this repo (e.g. 'print() is allowed in scripts/')") || "") : "";
+  await fetch("/api/feedback", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({repo: repoName, key, vote: v, note})});
+  btn.parentElement.innerHTML = `<span class="muted">Thanks, feedback saved${note ? " and rule learned" : ""}.</span>`;
+}
+
+async function loadActions() {
+  const rows = await (await fetch("/api/actions")).json();
+  $("#actions").innerHTML = rows.length ? `<table><tr><th>Token</th><th>Tool</th><th>File</th><th>Reason</th><th>Status</th><th></th></tr>` + rows.map(a => `
+    <tr><td><code>${esc(a.token)}</code></td><td>${esc(a.tool)}</td><td><code>${esc(a.args.path)}</code></td><td>${esc(a.reason)}
+    <details><summary class="muted">change</summary><pre>${esc(a.tool === "propose_patch" ? "- " + a.args.old + "\n+ " + a.args.new : a.args.content)}</pre></details></td>
+    <td>${esc(a.status)}</td><td>${a.status === "pending" ? `<button class="primary" onclick="decide(${a.id},'approve')">Approve</button> <button class="ghost" onclick="decide(${a.id},'reject')">Reject</button>` : esc(a.result || "")}</td></tr>`).join("") + `</table>`
+    : `<p class="muted">No actions yet. Ask the chat to propose a fix or write a test; it will appear here for approval.</p>`;
+}
+async function decide(id, verb) {
+  const r = await fetch(`/api/actions/${id}/${verb}`, {method: "POST"});
+  if (!r.ok) alert(await r.text()); loadActions();
+}
+async function loadHistory() {
+  const rows = await (await fetch("/api/reviews")).json();
+  $("#history").innerHTML = rows.length ? `<table><tr><th>When</th><th>Repo</th><th>Mode</th><th>Findings</th><th>Tokens</th><th>Time</th></tr>` + rows.map(r => `
+    <tr><td>${new Date(r.created * 1000).toLocaleString()}</td><td>${esc(r.repo)}${r.pr ? " #" + r.pr : ""}</td><td>${esc(r.mode)}</td>
+    <td>${r.findings.length}</td><td>${r.metrics.total_tokens ?? ""}</td><td>${r.metrics.elapsed_s ?? ""}s</td></tr>`).join("") + `</table>`
+    : `<p class="muted">No reviews yet.</p>`;
+}
+</script>
+</body>
+</html>

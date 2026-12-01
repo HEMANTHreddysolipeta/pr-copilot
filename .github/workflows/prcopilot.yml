@@ -1,0 +1,57 @@
+# PR Copilot as a GitHub Action: free to run (Actions minutes + free LLM tiers).
+# Copy this file into any repo's .github/workflows/ and add GROQ_API_KEY (and optionally
+# CEREBRAS_API_KEY / GEMINI_API_KEY) under Settings → Secrets and variables → Actions.
+#
+#  - On every PR: multi-agent review posted as a PR review with inline comments.
+#  - In PR comments: "@prcopilot <question>" chats with the agent; "/approve <token>" or
+#    "/reject <token>" decides on a proposed fix (only users with write access).
+name: PR Copilot
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: write        # only used to push approved fix branches
+  pull-requests: write   # post reviews, comments and fix PRs
+  issues: write
+  actions: read          # read CI logs for the get_ci_logs tool
+
+concurrency:
+  group: prcopilot-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  copilot:
+    if: >
+      github.event_name == 'pull_request' ||
+      (github.event.issue.pull_request &&
+       (contains(github.event.comment.body, '@prcopilot') ||
+        startsWith(github.event.comment.body, '/approve') ||
+        startsWith(github.event.comment.body, '/reject')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PR Copilot
+        run: pip install "pr-copilot @ git+https://github.com/${{ vars.PRCOPILOT_REPO || 'HEMANTHreddysolipeta/pr-copilot' }}"
+      - name: Install project test deps (so the agent can run your tests)
+        run: |
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+          pip install pytest
+      - name: Run PR Copilot
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PRC_PROVIDERS: groq,cerebras,gemini
+          PRC_SANDBOX: local
+        run: prcopilot gh-action

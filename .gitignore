@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+.prcopilot/
+evals/.cases/
+evals/results/*.json
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
