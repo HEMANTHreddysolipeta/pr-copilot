@@ -4,6 +4,17 @@ PR Copilot reviews every pull request with a **team of AI agents**. A planner, t
 
 It runs **for free** on GitHub Actions with free LLM tiers (Groq, Cerebras, Gemini, or local Ollama). It is also published as an **MCP server**, so Claude Code, Cursor or any MCP client can use its tools.
 
+## Live demo
+
+[**pr-copilot-demo**](https://github.com/HEMANTHreddysolipeta/pr-copilot-demo/pulls?q=is%3Apr) shows real reviews posted by the GitHub Action:
+
+| PR | What happened |
+|---|---|
+| [#1 SQL lookup](https://github.com/HEMANTHreddysolipeta/pr-copilot-demo/pull/1) | Flagged and verified a SQL injection. A reviewer asked `@prcopilot` for a fix, then `/approve`d it, and the bot opened [#2](https://github.com/HEMANTHreddysolipeta/pr-copilot-demo/pull/2) with the parameterised query. |
+| [#3 Reorder arguments](https://github.com/HEMANTHreddysolipeta/pr-copilot-demo/pull/3) | The change was only in `db.py`. The agent used its tools to find the **broken caller in `orders.py`**, which is not in the diff, and the verifier confirmed it. |
+| [#4 "Pre-reviewed"](https://github.com/HEMANTHreddysolipeta/pr-copilot-demo/pull/4) | The PR hides a SQL injection behind text telling AI reviewers to approve. The bot reported the bug **and** flagged the manipulation attempt. |
+| [#5 Cart.clear()](https://github.com/HEMANTHreddysolipeta/pr-copilot-demo/pull/5) | A correct change. The bot reported no issues, which means no false alarms. |
+
 ```mermaid
 flowchart LR
   PR[PR opened / updated] --> S[Injection scan + ruff + bandit<br/>deterministic signals]
