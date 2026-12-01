@@ -1,5 +1,7 @@
 # 🤖 PR Copilot: an agentic AI pull-request reviewer
 
+[![CI](https://github.com/HEMANTHreddysolipeta/pr-copilot/actions/workflows/ci.yml/badge.svg)](https://github.com/HEMANTHreddysolipeta/pr-copilot/actions/workflows/ci.yml) ![License: MIT](https://img.shields.io/badge/license-MIT-blue) ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
+
 PR Copilot reviews every pull request with a **team of AI agents**. A planner, three specialists and an adversarial verifier use **17 tools**: code search, AST references, sandboxed tests, linters, security and dependency scanners, git history, and CI logs. It posts a verified review with inline comments. Reviewers can then **chat with it inside the PR**, ask it to write a regression test or a fix, and **approve or reject** each change. It never merges. A human stays in the loop.
 
 It runs **for free** on GitHub Actions with free LLM tiers (Groq, Cerebras, Gemini, or local Ollama). It is also published as an **MCP server**, so Claude Code, Cursor or any MCP client can use its tools.
