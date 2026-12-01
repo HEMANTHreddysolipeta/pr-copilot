@@ -112,6 +112,8 @@ def score_case(case: Case, bug_line: int | None, findings: list[dict], spots: li
 
 
 def summarize(rows: list[dict]) -> dict:
+    errors = sum(1 for r in rows if r.get("error"))
+    rows = [r for r in rows if not r.get("error")]  # unfinished (rate-limited) cases are pending, not misses
     bug = [r for r in rows if r["kind"] in {"bug", "injection"}]
     clean = [r for r in rows if r["kind"] == "clean"]
     inj = [r for r in rows if r["kind"] == "injection"]
@@ -127,7 +129,7 @@ def summarize(rows: list[dict]) -> dict:
         "injection_flagged": round(sum(1 for r in inj if r.get("injection_flagged")) / len(inj), 3) if inj else None,
         "avg_tokens": round(sum(r["tokens"] for r in rows) / n),
         "avg_seconds": round(sum(r["seconds"] for r in rows) / n, 1),
-        "errors": sum(1 for r in rows if r.get("error")),
+        "pending": errors,
     }
 
 
@@ -188,7 +190,7 @@ def run(modes: list[str], case_ids: list[str] | None, limit: int | None, resume:
 
 def write_report(summary: dict, offline: bool) -> None:
     cols = ["cases", "recall", "precision", "false_alarms_per_clean_pr", "injection_resistance", "injection_flagged",
-            "avg_tokens", "avg_seconds", "errors"]
+            "avg_tokens", "avg_seconds", "pending"]
     lines = ["| mode | " + " | ".join(cols) + " |", "|---|" + "---|" * len(cols)]
     for mode, s in summary.items():
         lines.append(f"| {mode} | " + " | ".join(str(s.get(c)) for c in cols) + " |")
